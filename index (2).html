@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eee9df">
+<title>The Reading Room</title>
+<style>
+:root{--bg:#eee9df;--ink:#29251f;--muted:#777168;--wood:#87674d;--paper:#faf7f0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif;min-height:100vh}
+header{padding:34px 5vw 25px;border-bottom:1px solid #d6cfc3;display:flex;justify-content:space-between;align-items:end;gap:24px}
+.eyebrow,.shelf-label{font:10px Arial,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:clamp(36px,5vw,64px);font-weight:400;letter-spacing:-.05em;margin:8px 0 0}
+.intro{font:13px/1.6 Arial,sans-serif;color:var(--muted);max-width:270px}
+main{max-width:1500px;margin:auto;padding:42px 5vw 80px}
+.shelf-label{margin-bottom:18px}
+.shelf{display:flex;align-items:end;gap:12px;min-height:300px;padding:18px 20px 0;border-bottom:13px solid var(--wood);box-shadow:0 8px 0 #6f543f;flex-wrap:wrap}
+.book{--spine:#315b55;height:245px;width:clamp(50px,7vw,88px);border:0;border-radius:2px 3px 0 0;position:relative;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;padding:10px 5px;background:var(--spine);box-shadow:inset 5px 0 8px #ffffff25,inset -5px 0 8px #0002,2px 3px 5px #0003;transition:transform .18s,filter .18s}
+.book:hover{transform:translateY(-12px);filter:brightness(1.08)}.book:focus-visible{outline:3px solid #29251f;outline-offset:4px}
+.book:before{content:"";position:absolute;left:9px;top:0;bottom:0;width:1px;background:#ffffff55}
+.book-title{writing-mode:vertical-rl;transform:rotate(180deg);font-size:15px;letter-spacing:.04em;max-height:190px;overflow:hidden;text-overflow:ellipsis}
+.book-mark{position:absolute;bottom:10px;font:9px Arial,sans-serif;letter-spacing:.12em;opacity:.75}
+.web-book{--spine:#8b6746;background:linear-gradient(90deg,#765337 0%,#9b7957 18%,#8b6746 100%);border-left:3px solid #c5a27a}
+.web-book .book-title{font-size:13px;line-height:1.25}
+.web-book .book-mark{font-size:8px;letter-spacing:.08em}
+
+.status{font:13px/1.7 Arial,sans-serif;color:var(--muted);padding:28px 0}
+.hint{font:12px/1.7 Arial,sans-serif;color:var(--muted);margin-top:28px}
+.modal{position:fixed;inset:0;background:#171613c4;z-index:4;display:none;align-items:center;justify-content:center;padding:22px}
+.modal.open{display:flex}.dialog{width:min(1100px,100%);height:min(780px,94vh);background:var(--paper);display:grid;grid-template-columns:minmax(220px,34%) 1fr;box-shadow:0 25px 80px #0007;min-height:0}
+.cover{background:var(--cover,#785c48);color:white;padding:34px;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+.cover small{font:10px Arial,sans-serif;letter-spacing:.2em;text-transform:uppercase;opacity:.8}
+.cover h2{font-size:clamp(28px,4vw,48px);line-height:1.05;font-weight:400;overflow-wrap:anywhere}
+.cover p{font:12px/1.6 Arial,sans-serif;opacity:.85}
+.reader{display:flex;flex-direction:column;min-width:0;min-height:0}
+.toolbar{padding:13px 16px;border-bottom:1px solid #e1dbd1;display:flex;align-items:center;justify-content:space-between;gap:10px;font:12px Arial,sans-serif;color:var(--muted)}
+.toolbar div{display:flex;gap:8px}.toolbar button{background:transparent;border:1px solid #d6cec1;padding:8px 10px;cursor:pointer;color:var(--ink)}
+iframe{border:0;width:100%;flex:1;min-height:0;background:#ddd}
+@media(max-width:680px){header{align-items:start;flex-direction:column}.dialog{grid-template-columns:1fr;grid-template-rows:190px 1fr}.cover{padding:18px}.cover h2{font-size:28px;margin:10px 0}.book{height:210px}.shelf{min-height:250px}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="eyebrow">A personal library</div><h1>The Reading Room</h1></div>
+  <div class="intro">A shelf for the things worth keeping.<br>Choose a spine to open a book.</div>
+</header>
+<main>
+  <div class="shelf-label">Your collection</div>
+  <section class="shelf" id="shelf" aria-label="PDF bookshelf"><div class="status">Finding your books…</div></section>
+  <p class="hint">Add PDFs directly to the <b>src/</b> folder in this same repository, commit the changes, and refresh this page. The shelf discovers them automatically.</p>
+</main>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="bookTitle">
+  <div class="dialog">
+    <section class="cover" id="cover"><div><small>From the library</small><h2 id="bookTitle">Book title</h2><p id="bookAuthor">PDF edition</p></div><small>Selected volume</small></section>
+    <section class="reader">
+      <div class="toolbar"><span id="readerName">Now reading</span><div><button id="openPdf">Open PDF ↗</button><button id="close">Close ×</button></div></div>
+      <iframe id="pdfFrame" title="PDF preview"></iframe>
+    </section>
+  </div>
+</div>
+<script>
+const colors=["#315b55","#8a493e","#59647c","#9a7147","#62536f","#3e647c","#7c594e","#65704b","#8a5d70","#4e6261"];
+const shelf=document.querySelector("#shelf"),modal=document.querySelector("#modal"),frame=document.querySelector("#pdfFrame");
+let activePdf="";
+
+/*
+  Automatically infer the GitHub repository from the GitHub Pages URL.
+  Project site: https://owner.github.io/repository/
+  User/org site: https://owner.github.io/
+*/
+function getRepositoryDetails(){
+  const host=location.hostname;
+  const match=host.match(/^([a-z0-9-]+)\.github\.io$/i);
+  if(!match) throw new Error("This automatic setup expects the standard https://USERNAME.github.io/REPOSITORY/ GitHub Pages address. A custom domain does not reveal its source repository.");
+  const owner=match[1];
+  const segments=location.pathname.split("/").filter(Boolean);
+  const repo=segments.length ? decodeURIComponent(segments[0]) : owner+".github.io";
+  const basePath=segments.length ? "/"+segments[0]+"/" : "/";
+  return {owner,repo,basePath};
+}
+function prettyTitle(filename){return filename.replace(/\.pdf$/i,"").replace(/[_-]+/g," ").replace(/\s+/g," ").trim();}
+function openBook(book,color){
+  activePdf=book.openUrl || book.url;
+  document.querySelector("#bookTitle").textContent=book.title;
+  document.querySelector("#bookAuthor").textContent=book.subtitle || "PDF edition";
+  document.querySelector("#readerName").textContent=book.title;
+  document.querySelector("#cover").style.setProperty("--cover",color);
+  frame.src=book.embedUrl || (book.url+"#page=1&view=FitH");
+  document.querySelector("#openPdf").textContent=book.openLabel || "Open PDF ↗";
+  modal.classList.add("open");
+  document.querySelector("#close").focus();
+}
+function addArchiveBook(){
+  const color="#526b78";
+  const book={
+    title:"System Design Interview — Volume 2",
+    subtitle:"Internet Archive · Online reader",
+    embedUrl:"https://archive.org/embed/686976111-system-design-interview-volume-2",
+    openUrl:"https://archive.org/details/686976111-system-design-interview-volume-2",
+    openLabel:"Open on Archive ↗"
+  };
+  const button=document.createElement("button");
+  button.type="button";
+  button.className="book";
+  button.style.setProperty("--spine",color);
+  button.setAttribute("aria-label","Read System Design Interview Volume 2 on Internet Archive");
+  const title=document.createElement("span");
+  title.className="book-title";
+  title.textContent=book.title;
+  const mark=document.createElement("span");
+  mark.className="book-mark";
+  mark.textContent="ONLINE";
+  button.append(title,mark);
+  button.addEventListener("click",()=>openBook(book,color));
+  shelf.append(button);
+}
+function addWebPreview(){
+  const spineColor="#8b6746";
+  const card=document.createElement("button");
+  card.type="button";
+  card.className="book web-book";
+  card.style.setProperty("--spine",spineColor);
+  card.setAttribute("aria-label","Open Backup / Recovery / Archive Fundamentals web edition");
+  const title=document.createElement("span");
+  title.className="book-title";
+  title.textContent="Backup / Recovery / Archive Fundamentals";
+  const mark=document.createElement("span");
+  mark.className="book-mark";
+  mark.textContent="WEB";
+  card.append(title,mark);
+  card.addEventListener("click",()=>window.open("https://osiix.com/en/library/backup-recovery-archive-fundamentals/","_blank","noopener"));
+  shelf.append(card);
+}
+function renderBooks(files,basePath){
+  shelf.innerHTML="";
+  addArchiveBook();
+  addWebPreview();
+  if(!files.length){
+    const empty=document.createElement("div");empty.className="status";
+    empty.textContent="No PDFs found in src/ yet. Add PDFs to that folder in your repository.";
+    shelf.append(empty);return;
+  }
+  files.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:"base"}));
+  files.forEach((file,i)=>{
+    const color=colors[i%colors.length];
+    const book={title:prettyTitle(file.name),url:basePath+"src/"+encodeURIComponent(file.name)};
+    const button=document.createElement("button");
+    button.className="book";button.style.setProperty("--spine",color);button.setAttribute("aria-label","Open "+book.title);
+    const title=document.createElement("span");title.className="book-title";title.textContent=book.title;
+    const mark=document.createElement("span");mark.className="book-mark";mark.textContent="PDF";
+    button.append(title,mark);button.addEventListener("click",()=>openBook(book,color));shelf.append(button);
+  });
+}
+async function loadBooks(){
+  try{
+    const {owner,repo,basePath}=getRepositoryDetails();
+    const repoResponse=await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,{headers:{"Accept":"application/vnd.github+json"}});
+    if(!repoResponse.ok)throw new Error("Could not find the GitHub repository. Check that this is the standard GitHub Pages URL and the repository is public.");
+    const repoInfo=await repoResponse.json();
+    const branch=repoInfo.default_branch||"main";
+    const api=`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/src?ref=${encodeURIComponent(branch)}`;
+    const response=await fetch(api,{headers:{"Accept":"application/vnd.github+json"}});
+    if(!response.ok)throw new Error("Could not read the src/ folder. Make sure it exists in the repository's default branch.");
+    const contents=await response.json();
+    if(!Array.isArray(contents))throw new Error("The src path is not a folder.");
+    renderBooks(contents.filter(item=>item.type==="file"&&item.name.toLowerCase().endsWith(".pdf")),basePath);
+  }catch(error){
+    shelf.innerHTML='<div class="status">'+error.message+'<br><br>For a public GitHub repository, check that <b>src/</b> exists and that the Pages URL is the usual github.io address.</div>';
+  }
+}
+document.querySelector("#close").addEventListener("click",()=>{modal.classList.remove("open");frame.src="about:blank";});
+document.querySelector("#openPdf").addEventListener("click",()=>{if(activePdf)window.open(activePdf,"_blank","noopener");});
+modal.addEventListener("click",e=>{if(e.target===modal)document.querySelector("#close").click();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&modal.classList.contains("open"))document.querySelector("#close").click();});
+loadBooks();
+</script>
+</body>
+</html>
